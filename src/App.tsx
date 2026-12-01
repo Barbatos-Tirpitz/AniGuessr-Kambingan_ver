@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GameBoard, prepareClue, type ReadyClue } from './components/organisms/GameBoard'
 import { GameSetup } from './components/organisms/GameSetup'
 import { DatabaseViewer } from './components/organisms/DatabaseViewer'
+import { CatalogViewer } from './components/organisms/CatalogViewer'
 import { PlayerStats } from './components/organisms/PlayerStats'
 import { Tutorial } from './components/organisms/Tutorial'
 import { makeDemo } from './data/demo'
@@ -61,6 +62,10 @@ export default function App() {
   const [busy, setBusy] = useState(true)
   const lock = useRef(false)
   const [message, setMessage] = useState('Checking local storage…')
+  const [activePanel, setActivePanel] = useState<'tutorial' | 'stats' | 'setup' | 'database' | 'catalog' | 'recap' | null>(null)
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const dialog = useRef<HTMLDivElement | null>(null)
+  const wasPanelOpen = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -261,11 +266,77 @@ export default function App() {
       if (generation.current === token) await loadClue(current, target, null, token, timed)
     })
   }
+  function openPanel(panel: Exclude<typeof activePanel, null>, button: HTMLButtonElement) {
+    opener.current = button
+    setActivePanel(panel)
+  }
+  function closePanel() { setActivePanel(null) }
+  useEffect(() => {
+    if (!activePanel) {
+      if (wasPanelOpen.current) {
+        if (opener.current?.isConnected) opener.current.focus()
+        else {
+          const control = [...document.querySelectorAll<HTMLElement>('main button:not([disabled])')].find(item => !item.hidden && item.getAttribute('aria-hidden') !== 'true')
+          const fallback = control ?? document.querySelector<HTMLElement>('main h1, main h2')
+          fallback?.focus()
+        }
+        wasPanelOpen.current = false
+      }
+      return
+    }
+    wasPanelOpen.current = true
+    const node = dialog.current
+    node?.querySelector<HTMLElement>('button, input, select, [tabindex]:not([tabindex="-1"])')?.focus()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.preventDefault(); setActivePanel(null); return }
+      if (event.key !== 'Tab' || !node) return
+      const items = [...node.querySelectorAll<HTMLElement>('button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])')].filter(item => !item.hasAttribute('disabled'))
+      if (!items.length) return
+      const index = items.indexOf(document.activeElement as HTMLElement)
+      const next = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index === items.length - 1 ? 0 : index + 1)
+      event.preventDefault()
+      items[next].focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [activePanel])
   return <main>
-    <header><h1>✦ AniGuessr</h1><p>No account needed. The included demo is entirely fictional, not real anime.</p></header>
-    <Tutorial />
-    <section aria-labelledby="packs-heading">
-      <h2 id="packs-heading">Local content</h2>
+    <header><h1 tabIndex={-1}>AniGuessr</h1><p>No account needed. The included demo is entirely fictional, not real anime.</p>
+      <nav className="actions" aria-label="Game controls">
+        <button type="button" onClick={event => openPanel('tutorial', event.currentTarget)}>How to play</button>
+        <button type="button" onClick={event => openPanel('stats', event.currentTarget)}>Flight record</button>
+        <button type="button" onClick={event => openPanel('catalog', event.currentTarget)}>Anime catalog</button>
+        {pack && <button type="button" onClick={event => openPanel('database', event.currentTarget)}>Pack database</button>}
+        {pack && <button type="button" onClick={event => openPanel('setup', event.currentTarget)}>{round ? 'Round settings' : 'Set up a round'}</button>}
+        {recap.length > 0 && (!round || round.result !== 'playing') && <button type="button" onClick={event => openPanel('recap', event.currentTarget)}>Session recap</button>}
+      </nav>
+    </header>
+    {pack && round && <GameBoard key={roundKey} pack={pack} round={round} pool={roundPool} clue={clue} pending={busy} error={clueError} retry={retry} onMediaError={() => {
+      if (roundRef.current?.result !== 'playing' || clueRef.current !== clue) return
+      generation.current++; retrySelection.current = null; retryShown.current = true; clueRef.current = null
+      setClue(null); setClueError('The displayed clue failed. Retry without another charge.')
+    }} timed={timed} seconds={seconds} warning={warning} onGuess={id => void run(async () => {
+      if (expire() || !clue) return
+      const token = generation.current
+      const current = await checked()
+      if (token !== generation.current || expire()) return
+      const validIds = roundPool.filter(title => current.manifest.titles.some(item => item.id === title.id)).map(title => title.id)
+      updateRound(guess(roundRef.current!, id, validIds))
+    })} onReveal={() => reveal(false)} />}
+    {!round && <section className="card empty-game" aria-labelledby="game-start-heading"><h2 id="game-start-heading">Ready for your mission?</h2><p>Choose your settings to start a round and reveal the first clue.</p>{pack ? <button type="button" onClick={event => openPanel('setup', event.currentTarget)}>Set up a round</button> : <button type="button" onClick={event => openPanel('database', event.currentTarget)}>Install a local pack</button>}</section>}
+    <p className="status" role="status">{storageMessage}</p>
+    {activePanel && <div className="overlay-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) closePanel() }}>
+      <div className="context-panel" role="dialog" aria-modal="true" aria-labelledby="context-heading" ref={dialog}>
+        <div className="panel-heading"><h2 id="context-heading">{activePanel === 'tutorial' ? 'Flight guide' : activePanel === 'stats' ? 'Flight record' : activePanel === 'setup' ? 'Set up a round' : activePanel === 'database' ? 'Local content and pack database' : activePanel === 'catalog' ? 'Local anime catalog' : 'Session recap'}</h2><button className="ui-button" type="button" aria-label="Close panel" onClick={closePanel}>×</button></div>
+        {activePanel === 'tutorial' && <Tutorial />}
+        {activePanel === 'stats' && <PlayerStats stats={stats} achievements={achievements} streak={streak} reset={() => {
+          if (!window.confirm('Reset wins, losses and total points? Achievements, settings and packs will be kept.')) return
+          statsRef.current = { ...defaultStats }; setStats(statsRef.current); persistUpdate('stats', () => ({ ...defaultStats }), true)
+        }} />}
+        {activePanel === 'setup' && pack && <GameSetup top={settings.top} setTop={top => updateSettings({ ...settings, top })} mode={settings.mode} setMode={mode => updateSettings({ ...settings, mode })} limit={settings.limit} setLimit={limit => updateSettings({ ...settings, limit })} timer={settings.timer} setTimer={timer => updateSettings({ ...settings, timer })} count={pool.length} disabled={busy} buttonLabel={round ? 'Next round' : 'Start round'} start={() => { start(); closePanel() }} reset={() => {
+          if (window.confirm('Reset settings to defaults? Stats, achievements and packs will be kept.')) updateSettings({ ...defaultSettings })
+        }} />}
+        {activePanel === 'database' && <section aria-label="Local content">
       <p>{pack ? <>Active: <strong>{pack.manifest.label}</strong> {pack.manifest.synthetic ? '(synthetic)' : '(publisher-supplied; rights require independent review)'}</> : 'No active pack.'}</p>
       {pack && <details><summary>Snapshot and attribution</summary>
         <p>{pack.manifest.snapshot.source} · {pack.manifest.snapshot.retrieved} · {pack.manifest.snapshot.policy}</p>
@@ -281,33 +352,13 @@ export default function App() {
         }} /></label>
         <button type="button" disabled={busy} onClick={() => { const confirmed = window.confirm('Remove all local packs?'); expire(); if (confirmed && allowAbandon()) { if (roundRef.current?.result === 'playing') clearRound(); void run(async () => { await removePacks(); clearRound(); setPack(null); setMessage('Local packs removed.') }) } }}>Remove local packs</button>
       </div>
-      <p role="status">{message}</p>
+      <p className="status" role="status">{message}</p>
       <p>Downloads require network unless the chosen manifest embeds its assets. Removing packs clears all staged and installed data. Browser storage may be evicted.</p>
-    </section>
-    <p role="status">{storageMessage}</p>
-    <PlayerStats stats={stats} achievements={achievements} streak={streak} reset={() => {
-      if (!window.confirm('Reset wins, losses and total points? Achievements, settings and packs will be kept.')) return
-      statsRef.current = { ...defaultStats }; setStats(statsRef.current); persistUpdate('stats', () => ({ ...defaultStats }), true)
-    }} />
-    {recap.length > 0 && (!round || round.result !== 'playing') && <section aria-labelledby="recap-heading"><h2 id="recap-heading">Session recap</h2>
-      <ol>{recap.map((item, index) => <li key={index}>{item.answer} — {item.result}, {item.points} points</li>)}</ol>
-      <p>Recap and streak last only for this session.</p>
     </section>}
-    {pack && <GameSetup top={settings.top} setTop={top => updateSettings({ ...settings, top })} mode={settings.mode} setMode={mode => updateSettings({ ...settings, mode })} limit={settings.limit} setLimit={limit => updateSettings({ ...settings, limit })} timer={settings.timer} setTimer={timer => updateSettings({ ...settings, timer })} count={pool.length} disabled={busy} buttonLabel={round ? 'Next round' : 'Start round'} start={start} reset={() => {
-      if (window.confirm('Reset settings to defaults? Stats, achievements and packs will be kept.')) updateSettings({ ...defaultSettings })
-    }} />}
-    {pack && round && <GameBoard key={roundKey} pack={pack} round={round} pool={roundPool} clue={clue} pending={busy} error={clueError} retry={retry} onMediaError={() => {
-      if (roundRef.current?.result !== 'playing' || clueRef.current !== clue) return
-      generation.current++; retrySelection.current = null; retryShown.current = true; clueRef.current = null
-      setClue(null); setClueError('The displayed clue failed. Retry without another charge.')
-    }} timed={timed} seconds={seconds} warning={warning} onGuess={id => void run(async () => {
-      if (expire() || !clue) return
-      const token = generation.current
-      const current = await checked()
-      if (token !== generation.current || expire()) return
-      const validIds = roundPool.filter(title => current.manifest.titles.some(item => item.id === title.id)).map(title => title.id)
-      updateRound(guess(roundRef.current!, id, validIds))
-    })} onReveal={() => reveal(false)} />}
-    {pack && (!round || round.result !== 'playing') && <DatabaseViewer pack={pack.manifest} />}
+        {activePanel === 'database' && pack && <DatabaseViewer pack={pack.manifest} />}
+        {activePanel === 'catalog' && <CatalogViewer />}
+        {activePanel === 'recap' && <section aria-label="Session recap"><ol>{recap.map((item, index) => <li key={index}>{item.answer} — {item.result}, {item.points} points</li>)}</ol><p>Recap and streak last only for this session.</p></section>}
+      </div>
+    </div>}
   </main>
 }

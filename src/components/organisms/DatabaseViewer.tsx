@@ -19,8 +19,7 @@ export function DatabaseViewer({ pack }: { pack: Pack }) {
       (!season || includes(metadata?.premiereSeason ?? 'Unknown', season)) &&
       (!source || includes(metadata?.sourceMaterial ?? 'Unknown', source))
   })
-  return <section aria-labelledby="database-heading">
-    <h2 id="database-heading">Pack database</h2>
+  return <section className="card" aria-label="Pack database">
     <div className="settings">
       <label>Title, alias, song or artist <input value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label>Category <input value={category} onChange={event => setCategory(event.target.value)} /></label>

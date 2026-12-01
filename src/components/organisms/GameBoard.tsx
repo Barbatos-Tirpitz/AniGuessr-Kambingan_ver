@@ -84,14 +84,14 @@ export function GameBoard({ pack, round, pool, clue, pending, error, retry, onMe
   const answer = pack.manifest.titles.find(title => title.id === round.answer)!
   const names = new Map(pack.manifest.titles.map(title => [title.id, title.title]))
   const playing = round.result === 'playing'
-  return <section aria-labelledby="round-heading">
+  return <section className="card game-board" aria-labelledby="round-heading">
     <h2 id="round-heading">Mission clue{clue ? `: ${clue.type}` : ''}</h2>
     {!clue && !error && <p role="status">Loading initial clue…</p>}
     {clue && pending && <p role="status">Checking content or loading clue…</p>}
     {error && <div role="alert">{error} <button type="button" disabled={pending || !playing} onClick={retry}>Retry clue</button></div>}
     {clue && (clue.type === 'synopsis' ? <p>{clue.text}</p> : clue.type === 'audio' ? <AudioClue element={clue.element as HTMLAudioElement} onError={onMediaError} /> : <ImageClue element={clue.element as HTMLImageElement} onError={onMediaError} />)}
-    {timed && clue && playing && <p>Time remaining: {seconds} seconds</p>}
-    <p role="status">{warning && playing ? '10 seconds remaining.' : ''}</p>
+    {timed && clue && playing && <p className={warning ? 'status warning' : 'status'}>Time remaining: {seconds} seconds</p>}
+    <p className="status" role="status">{warning && playing ? '10 seconds remaining.' : ''}</p>
     <p>Score: {round.score} · Extra clues: {round.extraClues} · Win multiplier: {round.multiplier}×</p>
     <p role="status">{playing ? round.remaining === null ? 'Unlimited guesses' : `${round.remaining} guesses remaining` : `${round.result === 'won' ? 'Correct!' : 'Round lost.'} Answer: ${answer.title}`}</p>
     {!playing && <div>

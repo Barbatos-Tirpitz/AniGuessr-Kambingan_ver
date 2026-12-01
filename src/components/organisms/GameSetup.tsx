@@ -6,8 +6,7 @@ export function GameSetup(props: {
   timer: boolean; setTimer: (value: boolean) => void; buttonLabel?: string
   reset: () => void
 }) {
-  return <section aria-labelledby="setup-heading">
-    <h2 id="setup-heading">Set up a round</h2>
+  return <section className="card" aria-label="Set up a round">
     <div className="settings">
       <label>Global top N <input type="number" min="1" step="1" value={props.top} onChange={event => props.setTop(Math.max(1, Math.floor(Number(event.target.value) || 1)))} /></label>
       <label>Clue mode <select value={props.mode} onChange={event => props.setMode(event.target.value as Mode)}>
@@ -19,7 +18,7 @@ export function GameSetup(props: {
       {props.limit !== null && <label>Guess limit <input type="number" min="1" step="1" value={props.limit} onChange={event => props.setLimit(Math.max(1, Math.floor(Number(event.target.value) || 1)))} /></label>}
       <label><span>60-second timer</span><input type="checkbox" checked={props.timer} onChange={event => props.setTimer(event.target.checked)} /></label>
     </div>
-    <p role="status">{props.count} eligible {props.count === 1 ? 'title' : 'titles'} in the first {props.top} snapshot entries.</p>
+    <p className="status" role="status">{props.count} eligible {props.count === 1 ? 'title' : 'titles'} in the first {props.top} snapshot entries.</p>
     {props.count === 0 && <p>No eligible clues for this pool and mode. Increase top N, choose another mode, or install a suitable pack. Combined requires all four clues.</p>}
     <p>Changes apply to the next round.</p>
     <button type="button" disabled={props.disabled || props.count === 0} onClick={props.start}>{props.buttonLabel ?? 'Start round'}</button>

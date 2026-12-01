@@ -29,6 +29,8 @@ export function AnimeSearch({ titles, onSubmit, disabled }: { titles: Title[]; o
       }} />
     {open && matches.length > 0 && <ul id={listId} role="listbox" aria-label="Matching titles">
       {matches.map((title, index) => <li id={`${listId}-${index}`} key={title.id} role="option" aria-selected={index === active}
+        data-active={index === active ? 'true' : undefined}
+        onMouseEnter={() => setActive(index)}
         onMouseDown={event => event.preventDefault()} onClick={() => select(title)}>{title.title}{duplicateNames.has(title.title) ? ` (ID: ${title.id})` : ''}</li>)}
     </ul>}
     <p role="status">{selected ? `Title selected${duplicateNames.has(query) ? ` (ID: ${selected})` : ''}.` : query.trim() ? `${matches.length} matches${matches.length === 0 ? '. Try another title.' : '. Select one to guess.'}` : 'Type to find a title.'}</p>

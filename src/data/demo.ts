@@ -12,7 +12,7 @@ async function dataUrl(blob: Blob): Promise<string> {
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return `data:${blob.type};base64,${btoa(binary)}`
 }
-async function picture(index: number, portrait: boolean): Promise<Blob> {
+async function picture(index: number, portrait: boolean, marker = 0): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = 480
   canvas.height = portrait ? 480 : 270
@@ -28,6 +28,10 @@ async function picture(index: number, portrait: boolean): Promise<Blob> {
   } else {
     ctx.beginPath(); ctx.moveTo(0, 240); ctx.lineTo(120 + index * 40, 75); ctx.lineTo(260, 240); ctx.lineTo(380, 110); ctx.lineTo(480, 240); ctx.closePath(); ctx.fill()
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(390, 55, 24 + index * 8, 0, Math.PI * 2); ctx.fill()
+  }
+  if (marker) {
+    ctx.fillStyle = '#fff'
+    for (let i = 0; i < marker; i++) ctx.fillRect(18 + i * 19, 18, 12, 12)
   }
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Cannot create demo image')), 'image/png'))
 }
@@ -62,4 +66,61 @@ export async function makeDemo(): Promise<Pack> {
     titles, assets,
     songs: titles.map((title, i) => ({ id: `demo-song-${i + 1}`, animeId: title.id, title: `Fixture tone ${i + 1}`, artists: ['AniGuessr demo'], audioAsset: `d${i + 1}-audio` })),
   }
+}
+
+type MockEntry = { name: string; description: string; songs: number }
+
+async function makeMockPack(id: string, label: string, entries: readonly MockEntry[]): Promise<Pack> {
+  const titles: TitleV2[] = []
+  const assets: Asset[] = []
+  const songs: { id: string; animeId: string; title: string; artists: string[]; audioAsset?: string }[] = []
+  const seasons = ['spring', 'summer', 'fall', 'winter'] as const
+  const categories = ['Adventure', 'Mystery', 'Slice of life', 'Fantasy']
+  const sources = ['Original', 'Fictional novel', 'Fictional comic']
+  for (const [i, entry] of entries.entries()) {
+    const title: TitleV2 = {
+      id: `${id}-title-${i + 1}`, title: entry.name, aliases: [`${id} alias ${i + 1}`], rights, clues: {},
+      categories: ['Fictional', categories[i % categories.length]], premiereYear: 2017 + i,
+      premiereSeason: seasons[i % seasons.length], sourceMaterial: sources[i % sources.length],
+    }
+    const blobs = { screenshot: await picture(i % 3, false, i + 1), portrait: await picture(i % 3, true, i + 1), audio: tone(i), synopsis: new Blob([entry.description], { type: 'text/plain' }) }
+    for (const type of ['screenshot', 'portrait', 'audio', 'synopsis'] as const) {
+      const blob = blobs[type], assetId = `${id}-${i + 1}-${type}`
+      title.clues[type] = assetId
+      assets.push({ id: assetId, url: await dataUrl(blob), mime: blob.type, size: blob.size, sha256: await digest(blob), rights })
+    }
+    titles.push(title)
+    for (let j = 0; j < entry.songs; j++) {
+      songs.push({
+        id: `${id}-song-${i + 1}-${j + 1}`, animeId: title.id, title: `Synthetic track ${i + 1}.${j + 1}`,
+        artists: [`Fictional artist ${i + 1}`], ...(j === 0 ? { audioAsset: `${id}-${i + 1}-audio` } : {}),
+      })
+    }
+  }
+  return {
+    version: 2, id, label, synthetic: true,
+    snapshot: { id: `${id}-ranking`, source: 'Fictional mock ranking, not AniList', retrieved: '2025-01-01', policy: 'Fixed synthetic ordering', ranking: titles.map(title => title.id), rights },
+    titles, assets, songs,
+  }
+}
+
+export async function makeBalancedMockPack(): Promise<Pack> {
+  return makeMockPack('synthetic-balanced-1', 'Balanced mock — fictional titles and generated clues', [
+    { name: 'Copper Kites', description: 'Young inventors explore a wind-swept valley.', songs: 1 },
+    { name: 'Velvet Observatory', description: 'A night watch team charts unusual stars.', songs: 1 },
+    { name: 'Marble Orchard', description: 'Neighbors restore a garden of strange trees.', songs: 1 },
+    { name: 'Silver Footbridge', description: 'Two couriers cross a city of canals.', songs: 1 },
+  ])
+}
+
+export async function makeExpandedMockPack(): Promise<Pack> {
+  return makeMockPack('synthetic-expanded-1', 'Expanded mock — fictional titles and generated clues', [
+    { name: 'Amber Weather', description: 'A weather keeper studies shifting skies.', songs: 3 },
+    { name: 'Quiet Clockwork', description: 'A mechanic repairs forgotten machines.', songs: 0 },
+    { name: 'Mossy Signal', description: 'A small expedition follows an old broadcast.', songs: 2 },
+    { name: 'Ivory Raindrop', description: 'An artist paints scenes between showers.', songs: 1 },
+    { name: 'Crimson Teacup', description: 'Friends gather in a hillside cafe.', songs: 0 },
+    { name: 'Woven Comet', description: 'A craftsperson traces a distant visitor.', songs: 2 },
+    { name: 'Glass Meadow', description: 'Travelers discover a field of glowing stones.', songs: 1 },
+  ])
 }
