@@ -42,3 +42,11 @@ export async function updatePlayer<K extends 'stats' | 'achievements'>(kind: K, 
     return value
   })
 }
+
+export async function resetPlayerStats(): Promise<Stats> {
+  if (!navigator.locks) throw new Error('Web Locks unavailable; safe cross-tab saving is unsupported')
+  return navigator.locks.request('aniguessr-player-stats', () => {
+    writePlayer('stats', defaultStats)
+    return defaultStats
+  })
+}

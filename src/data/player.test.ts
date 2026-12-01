@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultSettings, defaultStats, readPlayer, updatePlayer, writePlayer } from './player'
+import { defaultSettings, defaultStats, readPlayer, resetPlayerStats, updatePlayer, writePlayer } from './player'
 
 const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks')
 beforeEach(() => localStorage.clear())
@@ -55,5 +55,19 @@ describe('local player data', () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (name: string, callback: () => void) => { void name; return Promise.resolve().then(callback) } } })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
     await expect(updatePlayer('stats', stats => stats)).rejects.toThrow('quota')
+  })
+  it('resets corrupt stats under the player lock without reading them', async () => {
+    localStorage.setItem('aniguessr-stats-v1', '{')
+    let locked = false
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+      request: (name: string, callback: () => void) => {
+        expect(name).toBe('aniguessr-player-stats')
+        locked = true
+        return Promise.resolve().then(callback)
+      },
+    } })
+    await expect(resetPlayerStats()).resolves.toEqual(defaultStats)
+    expect(locked).toBe(true)
+    expect(readPlayer('stats')).toEqual(defaultStats)
   })
 })

@@ -119,3 +119,17 @@ it('records a timeout once when confirmation crosses the deadline', async () => 
   expect(screen.getByText(/Wins: 0 · Losses: 1 · Total points: 0/)).toBeTruthy()
   expect(JSON.parse(localStorage.getItem('aniguessr-stats-v1')!)).toEqual({ wins: 0, losses: 1, points: 0 })
 })
+
+it('retries an explicit stats reset after corrupt storage and a failed save', async () => {
+  localStorage.setItem('aniguessr-stats-v1', '{')
+  vi.mocked(loadActive).mockResolvedValue(null)
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (name: string, callback: () => void) => { void name; return Promise.resolve().then(callback) } } })
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  await act(async () => { render(<App />) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reset stats' })) })
+  expect(screen.getByText(/Could not save stats: quota/)).toBeTruthy()
+  vi.mocked(Storage.prototype.setItem).mockRestore()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reset stats' })) })
+  expect(JSON.parse(localStorage.getItem('aniguessr-stats-v1')!)).toEqual({ wins: 0, losses: 0, points: 0 })
+})
