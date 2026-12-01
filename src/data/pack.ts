@@ -22,7 +22,7 @@ function rightsValid(value: unknown): value is Rights {
     (value.expires === null || (date(value.expires) && value.expires >= new Date().toISOString().slice(0, 10)))
 }
 export function validateManifest(raw: unknown): Pack {
-  if (!object(raw) || raw.version !== 1 || !id(raw.id) || !text(raw.label) || typeof raw.synthetic !== 'boolean' ||
+  if (!object(raw) || (raw.version !== 1 && raw.version !== 2) || !id(raw.id) || !text(raw.label) || typeof raw.synthetic !== 'boolean' ||
       !object(raw.snapshot) || !id(raw.snapshot.id) || !text(raw.snapshot.source) || !date(raw.snapshot.retrieved) ||
       !text(raw.snapshot.policy) || !rightsValid(raw.snapshot.rights) || !Array.isArray(raw.snapshot.ranking) ||
       !Array.isArray(raw.titles) || !Array.isArray(raw.assets)) throw new Error('Invalid pack manifest or snapshot')
@@ -34,6 +34,11 @@ export function validateManifest(raw: unknown): Pack {
         !Array.isArray(title.aliases) || !title.aliases.every(text) || !rightsValid(title.rights) || !object(title.clues) ||
         Object.keys(title.clues).some(key => !clueTypes.includes(key as typeof clueTypes[number])) ||
         Object.values(title.clues).some(value => !id(value))) throw new Error('Invalid title')
+    if (raw.version === 2 &&
+        (('categories' in title && (!Array.isArray(title.categories) || !title.categories.every(text))) ||
+         ('premiereYear' in title && (!Number.isInteger(title.premiereYear) || (title.premiereYear as number) < 1 || (title.premiereYear as number) > 9999)) ||
+         ('premiereSeason' in title && !['spring', 'summer', 'fall', 'winter'].includes(title.premiereSeason as string)) ||
+         ('sourceMaterial' in title && !text(title.sourceMaterial)))) throw new Error('Invalid title metadata')
     titleIds.add(title.id)
     if (!ranking.includes(title.id)) throw new Error('Title missing from snapshot')
   }
@@ -57,6 +62,21 @@ export function validateManifest(raw: unknown): Pack {
     const asset = assets.get(ref)
     if (!asset || !mimeByType[type].includes(asset.mime)) throw new Error('Missing asset or incorrect clue MIME')
     used.add(ref)
+  }
+  if (raw.version === 2 && 'songs' in raw) {
+    if (!Array.isArray(raw.songs)) throw new Error('Invalid songs')
+    const songIds = new Set<string>()
+    for (const song of raw.songs) {
+      if (!object(song) || !id(song.id) || songIds.has(song.id) || !id(song.animeId) || !titleIds.has(song.animeId) ||
+          !text(song.title) || !Array.isArray(song.artists) || !song.artists.length || !song.artists.every(text) ||
+          ('audioAsset' in song && !id(song.audioAsset))) throw new Error('Invalid song')
+      songIds.add(song.id)
+      if (song.audioAsset) {
+        const asset = assets.get(song.audioAsset as string)
+        if (!asset || !mimeByType.audio.includes(asset.mime)) throw new Error('Missing song asset or incorrect audio MIME')
+        used.add(song.audioAsset as string)
+      }
+    }
   }
   if (used.size !== assets.size) throw new Error('Unreferenced assets')
   return raw as unknown as Pack

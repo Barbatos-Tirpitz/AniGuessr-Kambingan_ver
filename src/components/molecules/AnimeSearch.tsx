@@ -9,6 +9,11 @@ export function AnimeSearch({ titles, onSubmit, disabled }: { titles: Title[]; o
   const [open, setOpen] = useState(false)
   const listId = useId()
   const matches = searchTitles(titles, query).slice(0, 20)
+  const names = new Set<string>(), duplicateNames = new Set<string>()
+  for (const title of titles) {
+    if (names.has(title.title)) duplicateNames.add(title.title)
+    names.add(title.title)
+  }
   function select(title: Title) { setQuery(title.title); setSelected(title.id); setOpen(false) }
   return <div className="search">
     <label htmlFor={`${listId}-input`}>Search titles or aliases</label>
@@ -24,9 +29,9 @@ export function AnimeSearch({ titles, onSubmit, disabled }: { titles: Title[]; o
       }} />
     {open && matches.length > 0 && <ul id={listId} role="listbox" aria-label="Matching titles">
       {matches.map((title, index) => <li id={`${listId}-${index}`} key={title.id} role="option" aria-selected={index === active}
-        onMouseDown={event => event.preventDefault()} onClick={() => select(title)}>{title.title}</li>)}
+        onMouseDown={event => event.preventDefault()} onClick={() => select(title)}>{title.title}{duplicateNames.has(title.title) ? ` (ID: ${title.id})` : ''}</li>)}
     </ul>}
-    <p role="status">{selected ? 'Title selected.' : query.trim() ? `${matches.length} matches${matches.length === 0 ? '. Try another title.' : '. Select one to guess.'}` : 'Type to find a title.'}</p>
+    <p role="status">{selected ? `Title selected${duplicateNames.has(query) ? ` (ID: ${selected})` : ''}.` : query.trim() ? `${matches.length} matches${matches.length === 0 ? '. Try another title.' : '. Select one to guess.'}` : 'Type to find a title.'}</p>
     <button type="button" disabled={!selected || disabled} onClick={() => {
       if (selected) { onSubmit(selected); setSelected(null); setQuery(''); setOpen(false) }
     }}>Submit guess</button>
