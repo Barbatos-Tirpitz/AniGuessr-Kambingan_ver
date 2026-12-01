@@ -6,7 +6,7 @@ import { PlayerStats } from './components/organisms/PlayerStats'
 import { Tutorial } from './components/organisms/Tutorial'
 import { makeDemo } from './data/demo'
 import { installPack, loadActive, removePacks } from './data/pack'
-import { defaultAchievements, defaultSettings, defaultStats, readPlayer, updatePlayer, writePlayer, type Achievements, type PlayerData, type Settings, type Stats } from './data/player'
+import { defaultAchievements, defaultSettings, defaultStats, readPlayer, resetPlayerStats, updatePlayer, writePlayer, type Achievements, type PlayerData, type Settings, type Stats } from './data/player'
 import { commitExtraClue, eligible, guess, lose, nextRound, selectExtraClue, startRound, type ClueSelection, type Round } from './domain/game'
 import type { InstalledPack, Title } from './domain/types'
 
@@ -76,12 +76,13 @@ export default function App() {
       setStorageMessage(`Could not save ${kind}: ${error instanceof Error ? error.message : 'storage unavailable'}. Changes remain in memory; browser storage may be evicted.`)
     }
   }
-  function persistUpdate<K extends 'stats' | 'achievements'>(kind: K, update: (value: PlayerData[K]) => PlayerData[K]) {
+  function persistUpdate<K extends 'stats' | 'achievements'>(kind: K, update: (value: PlayerData[K]) => PlayerData[K], resetStats = false) {
     const revision = ++playerRevision.current[kind]
     playerQueue.current[kind] = playerQueue.current[kind].then(async () => {
-      if (playerFailed.current[kind]) return
+      if (playerFailed.current[kind] && !resetStats) return
+      if (resetStats) playerFailed.current.stats = false
       try {
-        const saved = await updatePlayer(kind, update)
+        const saved = resetStats ? await resetPlayerStats() : await updatePlayer(kind, update)
         knownStorage.current[kind] = true
         if (revision === playerRevision.current[kind]) {
           if (kind === 'stats') { statsRef.current = saved as Stats; setStats(saved as Stats) }
@@ -286,7 +287,7 @@ export default function App() {
     <p role="status">{storageMessage}</p>
     <PlayerStats stats={stats} achievements={achievements} streak={streak} reset={() => {
       if (!window.confirm('Reset wins, losses and total points? Achievements, settings and packs will be kept.')) return
-      statsRef.current = { ...defaultStats }; setStats(statsRef.current); persistUpdate('stats', () => ({ ...defaultStats }))
+      statsRef.current = { ...defaultStats }; setStats(statsRef.current); persistUpdate('stats', () => ({ ...defaultStats }), true)
     }} />
     {recap.length > 0 && (!round || round.result !== 'playing') && <section aria-labelledby="recap-heading"><h2 id="recap-heading">Session recap</h2>
       <ol>{recap.map((item, index) => <li key={index}>{item.answer} — {item.result}, {item.points} points</li>)}</ol>
