@@ -12,6 +12,14 @@ Each round starts at 100 points. Unique wrong guesses cost 10; successfully load
 
 Use **Install manifest JSON** for a prepared pack. URLs in a local manifest resolve against the app's origin, not the file's directory. Remote URLs must use HTTPS and permit CORS; data URLs are supported. Assets are fetched without credentials, checked, held in memory and committed together with the active pointer in one IndexedDB transaction. A failed/interrupted transaction leaves the previous pointer unchanged and no partial new version committed. Prior versions are retained until **Remove local packs**, which removes *all* versions; this may be needed to reclaim quota. Verification rechecks data and rights dates on load and before game actions. If storage is unavailable, full, expired or evicted, allow storage/free space and retry installation. Do not expect browser storage to be permanent.
 
+## Local anime metadata catalog
+
+Open **Anime catalog** and select your own `anime-offline-database-minified.json` from the [manami-project anime-offline-database release](https://github.com/manami-project/anime-offline-database/releases/tag/2026-27). The app does not download, bundle or redistribute the database or its media; the import is limited to 100 MiB and parsing needs additional memory. It validates the fields used and stores only title, aggregate score, season, year, repository and last-update metadata in a separate browser IndexedDB database. Replacing the catalog is atomic; an invalid file, storage denial or quota failure leaves the prior catalog intact. **Delete local catalog** does not remove packs. Storage can be evicted or cleared; import again if missing. The app shell must already be cached for offline browsing.
+
+The global top 100 and selectable season top 10 are sorted by upstream `arithmeticGeometricMean` aggregate score, descending, with title and then original record order breaking ties. Scores are displayed to three decimals but sorted at full precision. Unscored entries are omitted; entries without a valid season and year appear only in the global list if scored. These are app-generated rankings, not official provider rankings. The file's declared repository and update date are shown, but its authenticity and provenance are not verified.
+
+This catalog is metadata only and cannot be played without a separately licensed playable pack; it never changes the active pack or game ranking. The upstream project states ODbL 1.0 / DbCL 1.0; upstream source rights, terms and permissions have not been independently verified. Review the upstream license, notices, source rights and applicable terms yourself before importing or using the data. No provider login is implemented.
+
 ## Pack format and ingestion
 
 Prepare a JSON object matching the types in `src/domain/types.ts`. A minimal example (substitute actual sizes, SHA-256, URL and documented grants; this example is not an installable licensed pack):
