@@ -25,15 +25,27 @@ export interface Title {
   rights: Rights
   clues: Partial<Record<ClueType, string>>
 }
-export interface Pack {
-  version: 1
+export interface TitleV2 extends Title {
+  categories?: string[]
+  premiereYear?: number
+  premiereSeason?: 'spring' | 'summer' | 'fall' | 'winter'
+  sourceMaterial?: string
+}
+export interface Song {
+  id: string
+  animeId: string
+  title: string
+  artists: string[]
+  audioAsset?: string
+}
+interface PackBase {
   id: string
   label: string
   synthetic: boolean
   snapshot: { id: string; source: string; retrieved: string; policy: string; ranking: string[]; rights: Rights }
-  titles: Title[]
   assets: Asset[]
 }
+export type Pack = (PackBase & { version: 1; titles: Title[] }) | (PackBase & { version: 2; titles: TitleV2[]; songs?: Song[] })
 export interface InstalledPack {
   manifest: Pack
   media: Record<string, Blob>
